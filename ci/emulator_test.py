@@ -49,10 +49,16 @@ def open_target():
     time.sleep(8)
 
 
+# The fresh emulator's launcher can stall; keep its error dialog off the screen.
+shell("settings put global hide_error_dialogs 1")
+shell("am force-stop com.google.android.apps.nexuslauncher")
+time.sleep(20)
 adb("install", "-g", "app/build/outputs/apk/debug/app-debug.apk")
 shell("appops set com.gameglow SYSTEM_ALERT_WINDOW allow")
 shell("echo 'chrome --disable-fre --no-first-run' > /data/local/tmp/chrome-command-line")
 shell("am set-debug-app --persistent com.android.chrome")
+open_target()
+tap_text("No thanks", "Got it")
 open_target()
 tap_text("No thanks", "Got it")
 open_app()
