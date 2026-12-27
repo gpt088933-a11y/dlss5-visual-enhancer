@@ -46,6 +46,7 @@ final class Renderer {
     private int program, outW, outH, inW = 1, inH = 1;
     private final float[] matrix = new float[16];
     private FloatBuffer quad;
+    private boolean hasFrame;
 
     Renderer(String shader, Surface out, Settings s, int w, int h, Consumer<Surface> ready) {
         fragment = shader;
@@ -96,6 +97,12 @@ final class Renderer {
         thread.quitSafely();
     }
 
+    void redraw() {
+        gl.post(() -> {
+            if (hasFrame) draw();
+        });
+    }
+
     private void init() {
         egl = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
         int[] version = new int[2];
@@ -135,7 +142,12 @@ final class Renderer {
         GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
 
         texture = new SurfaceTexture(id[0]);
-        texture.setOnFrameAvailableListener(t -> draw(), gl);
+        texture.setOnFrameAvailableListener(t -> {
+            texture.updateTexImage();
+            texture.getTransformMatrix(matrix);
+            hasFrame = true;
+            draw();
+        }, gl);
         input = new Surface(texture);
     }
 
@@ -154,8 +166,6 @@ final class Renderer {
     }
 
     private void draw() {
-        texture.updateTexImage();
-        texture.getTransformMatrix(matrix);
         GLES20.glViewport(0, 0, outW, outH);
         GLES20.glUseProgram(program);
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "uTex"), 1, false, matrix, 0);

@@ -44,6 +44,7 @@ def open_app():
 
 
 def open_target():
+    shell("settings put system user_rotation 0")
     shell("am start -a android.intent.action.VIEW -d https://en.wikipedia.org/wiki/Parrot com.android.chrome")
     time.sleep(8)
 
@@ -57,31 +58,51 @@ tap_text("No thanks", "Got it")
 open_app()
 shot("1-home")
 
+def tap(x, y):
+    shell(f"input tap {x} {y}")
+    time.sleep(2)
+
+
+def scroll(times):
+    for _ in range(times):
+        shell("input swipe 540 1900 540 600 300")
+        time.sleep(1)
+
+
 tap_text("Start Lite mode")
 open_target()
 shot("2-lite-bubble")
-shell("input tap 63 510")
+tap(63, 510)
 shot("3-lite-panel")
-tap_text("Cinema")
-tap_text("Close panel")
+tap(628, 589)   # Cinema
+tap(360, 715)   # Close panel
 shot("4-lite-effect")
+scroll(2)       # touches must pass through the overlay
+shot("5-lite-scrolled")
 
 shell("am force-stop com.gameglow")
 open_target()
 open_app()
 tap_text("Start Enhance mode")
-shot("5-consent")
+shot("6-consent")
 # Android 15 dialog: keep "A single app", then pick Chrome from the list.
 tap_text("Next", "Start", "Start now")
-shot("6-picker")
 tap_text("Chrome")
-shot("7-enhance-bubble")
-shell("input tap 63 510")
-shot("8-enhance-panel")
-tap_text("Vivid")
-tap_text("Before / After (kaliwa = original)")
-tap_text("Close panel")
-shot("9-enhance-effect")
+time.sleep(3)
+tap(63, 510)
+tap(177, 589)   # Reset
+shot("7-enhance-panel")
+tap(448, 589)   # Vivid
+tap(223, 820)   # Before / After
+shot("8-enhance-vivid-panel")
+tap(360, 715)   # Close panel
+shot("9-before-after")
+scroll(3)
+shot("10-before-after-scrolled")
+shell("settings put system accelerometer_rotation 0")
+shell("settings put system user_rotation 1")
+time.sleep(5)
+shot("11-landscape")
 
 with open("shots/log.txt", "wb") as f:
     f.write(adb("logcat", "-d", "-s", "GameGlow:*", "AndroidRuntime:E"))

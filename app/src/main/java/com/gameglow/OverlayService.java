@@ -311,6 +311,11 @@ public class OverlayService extends Service {
         wm.addView(bubble, bubbleParams);
     }
 
+    private void refresh() {
+        if (tint != null) tint.invalidate();
+        if (renderer != null) renderer.redraw();
+    }
+
     private void togglePanel() {
         if (panel != null) {
             closePanel();
@@ -336,11 +341,34 @@ public class OverlayService extends Service {
                     settings.set(i, values[i]);
                     if (bars[i] != null) bars[i].setProgress(values[i]);
                 }
-                if (tint != null) tint.invalidate();
+                refresh();
             });
             presets.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
         }
         box.addView(presets);
+
+        LinearLayout actions = new LinearLayout(this);
+        Button close = new Button(this);
+        close.setText("Close panel");
+        close.setOnClickListener(v -> closePanel());
+        actions.addView(close, new LinearLayout.LayoutParams(0, -2, 1));
+        Button stop = new Button(this);
+        stop.setText("Stop");
+        stop.setOnClickListener(v -> stopSelf());
+        actions.addView(stop, new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(actions);
+
+        if (!lite) {
+            CheckBox compare = new CheckBox(this);
+            compare.setText("Before / After (kaliwa = original)");
+            compare.setTextColor(Color.WHITE);
+            compare.setChecked(settings.compare);
+            compare.setOnCheckedChangeListener((v, on) -> {
+                settings.compare = on;
+                refresh();
+            });
+            box.addView(compare);
+        }
 
         for (int i = 0; i < Settings.COUNT; i++) {
             // Sharpness, saturation, contrast and quality need screen capture.
@@ -362,7 +390,7 @@ public class OverlayService extends Service {
                 public void onProgressChanged(SeekBar s, int value, boolean fromUser) {
                     settings.set(index, value);
                     label.setText(Settings.NAMES[index] + ": " + value);
-                    if (tint != null) tint.invalidate();
+                    refresh();
                 }
 
                 @Override
@@ -378,31 +406,13 @@ public class OverlayService extends Service {
             box.addView(bar);
         }
 
-        if (!lite) {
-            CheckBox compare = new CheckBox(this);
-            compare.setText("Before / After (kaliwa = original)");
-            compare.setTextColor(Color.WHITE);
-            compare.setChecked(settings.compare);
-            compare.setOnCheckedChangeListener((v, on) -> settings.compare = on);
-            box.addView(compare);
-        }
-
-        Button close = new Button(this);
-        close.setText("Close panel");
-        close.setOnClickListener(v -> closePanel());
-        box.addView(close);
-        Button stop = new Button(this);
-        stop.setText("Stop GameGlow");
-        stop.setOnClickListener(v -> stopSelf());
-        box.addView(stop);
-
         ScrollView scroll = new ScrollView(this);
         scroll.setBackground(rounded(0xF0161622, dp(18)));
         scroll.addView(box);
         panel = scroll;
         Point size = screenSize();
         WindowManager.LayoutParams lp = floating(Math.min(dp(300), size.x),
-                Math.min(dp(460), size.y - dp(48)));
+                Math.min(dp(560), size.y - dp(48)));
         lp.gravity = Gravity.CENTER;
         wm.addView(panel, lp);
     }
