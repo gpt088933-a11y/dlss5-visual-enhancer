@@ -7,12 +7,13 @@ import android.content.SharedPreferences;
 final class Settings {
     static final int SHARP = 0, CLARITY = 1, SATURATION = 2, CONTRAST = 3, BRIGHTNESS = 4,
             WARMTH = 5, GLOW = 6, VIGNETTE = 7, SCANLINES = 8, PIXEL = 9, RETRO = 10,
-            SCALE = 11, FSR = 12, COUNT = 13;
+            SCALE = 11,
+            OUTPUT = 12, FSR = 13, HIGH_HZ = 14, COUNT = 15;
     static final String[] NAMES = {"Sharpness (RCAS)", "Clarity", "Saturation", "Contrast",
             "Brightness", "Warmth", "Glow", "Vignette", "Scanlines", "Pixel size",
-            "Retro colors", "Render resolution %", "FSR"};
+            "Retro colors", "Render resolution %", "Output quality % (mas mababa = mas mabilis)", "FSR", "Max Hz"};
     /** 50 means "no change" for the two-way sliders. */
-    static final int[] NEUTRAL = {0, 0, 50, 50, 50, 50, 0, 0, 0, 0, 0, 100, 1};
+    static final int[] NEUTRAL = {0, 0, 50, 50, 50, 50, 0, 0, 0, 0, 0, 100, 70, 1, 0};
 
     static final String[] PRESET_NAMES = {"Reset", "Vivid", "Cinema", "Sharp", "Real*", "Pixel"};
     static final int[][] PRESETS = {
@@ -32,7 +33,7 @@ final class Settings {
     private final SharedPreferences prefs;
 
     Settings(Context c) {
-        prefs = c.getSharedPreferences("gameglow3", Context.MODE_PRIVATE);
+        prefs = c.getSharedPreferences("gameglow4", Context.MODE_PRIVATE);
         for (int i = 0; i < COUNT; i++) v[i] = prefs.getInt("v" + i, NEUTRAL[i]);
     }
 

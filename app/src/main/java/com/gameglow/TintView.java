@@ -43,6 +43,13 @@ final class TintView extends View {
             edge.setAlpha(s.v[Settings.VIGNETTE] * 255 / 100);
             c.drawRect(0, 0, getWidth(), getHeight(), edge);
         }
+        if (s.v[Settings.PIXEL] > 0) {
+            // LCD style grid for a pixelated look; the game picture itself is not resampled
+            int step = 3 + s.v[Settings.PIXEL] / 8;
+            paint.setColor(Color.argb(70, 0, 0, 0));
+            for (int y = 0; y < getHeight(); y += step) c.drawRect(0, y, getWidth(), y + 1, paint);
+            for (int x = 0; x < getWidth(); x += step) c.drawRect(x, 0, x + 1, getHeight(), paint);
+        }
         if (s.v[Settings.SCANLINES] > 0) {
             paint.setColor(Color.argb(s.v[Settings.SCANLINES], 0, 0, 0));
             for (int y = 0; y < getHeight(); y += 4) c.drawRect(0, y, getWidth(), y + 2, paint);

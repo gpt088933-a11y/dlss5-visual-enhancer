@@ -57,7 +57,8 @@ public class OverlayService extends Service {
     private MediaProjection projection;
     private VirtualDisplay display;
     private Renderer renderer;
-    private int capW, capH;
+    private int capW, capH, viewW, viewH;
+    private SurfaceTexture outputTexture;
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
@@ -134,6 +135,19 @@ public class OverlayService extends Service {
         tint = new TintView(this, settings);
         effect = tint;
         wm.addView(effect, fullScreen());
+        applyRefreshRate();
+    }
+
+    private void applyRefreshRate() {
+        if (tint == null || Build.VERSION.SDK_INT < 30) return;
+        float best = 0;
+        for (Display.Mode mode : getSystemService(DisplayManager.class)
+                .getDisplay(Display.DEFAULT_DISPLAY).getSupportedModes()) {
+            best = Math.max(best, mode.getRefreshRate());
+        }
+        WindowManager.LayoutParams lp = (WindowManager.LayoutParams) tint.getLayoutParams();
+        lp.preferredRefreshRate = settings.v[Settings.HIGH_HZ] == 1 ? best : 0;
+        wm.updateViewLayout(tint, lp);
     }
 
     private void startEnhance(int code, Intent data) {
@@ -169,6 +183,10 @@ public class OverlayService extends Service {
             @Override
             public void onSurfaceTextureAvailable(SurfaceTexture out, int w, int h) {
                 if (projection == null) return;
+                outputTexture = out;
+                viewW = w;
+                viewH = h;
+                applyOutput();
                 renderer = new Renderer(asset("downscale.frag"), asset("upscale.frag"), asset("enhance.frag"), new Surface(out), settings, w, h,
                         input -> main.post(() -> attach(input)));
                 applyResolution();
@@ -176,7 +194,10 @@ public class OverlayService extends Service {
 
             @Override
             public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) {
-                if (renderer != null) renderer.setOutputSize(w, h);
+                viewW = w;
+                viewH = h;
+                applyOutput();
+                if (renderer != null) renderer.redraw();
             }
 
             @Override
@@ -212,6 +233,12 @@ public class OverlayService extends Service {
         capW = width;
         capH = height;
         applyResolution();
+    }
+
+    private void applyOutput() {
+        if (outputTexture == null) return;
+        float o = Math.max(40, settings.v[Settings.OUTPUT]) / 100f;
+        outputTexture.setDefaultBufferSize(Math.round(viewW * o), Math.round(viewH * o));
     }
 
     private void applyResolution() {
@@ -399,12 +426,29 @@ public class OverlayService extends Service {
             box.addView(fsr);
         }
 
+        if (lite) {
+            CheckBox hz = new CheckBox(this);
+            hz.setText("Pilitin ang max refresh rate (kung kaya ng phone)");
+            hz.setTextColor(Color.WHITE);
+            hz.setChecked(settings.v[Settings.HIGH_HZ] == 1);
+            hz.setOnCheckedChangeListener((v, on) -> {
+                settings.set(Settings.HIGH_HZ, on ? 1 : 0);
+                applyRefreshRate();
+            });
+            box.addView(hz);
+            box.addView(chip("Performance: babaan ang resolution ng laro", () -> {
+                closePanel();
+                startActivity(new Intent(this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }));
+        }
+
         for (int i = 0; i < Settings.FSR; i++) {
             // Sharpness, saturation, contrast and quality need screen capture.
             if (lite && (i == Settings.SHARP || i == Settings.CLARITY || i == Settings.GLOW
                     || i == Settings.SATURATION
-                    || i == Settings.CONTRAST || i == Settings.PIXEL || i == Settings.RETRO
-                    || i == Settings.SCALE)) continue;
+                    || i == Settings.CONTRAST || i == Settings.RETRO
+                    || i == Settings.SCALE || i == Settings.OUTPUT)) continue;
             final int index = i;
             TextView label = new TextView(this);
             label.setTextColor(Color.WHITE);
@@ -414,11 +458,13 @@ public class OverlayService extends Service {
             bar.setThumbTintList(ColorStateList.valueOf(0xFF00D4AA));
             bar.setMax(100);
             if (i == Settings.SCALE) bar.setMin(33);
+            if (i == Settings.OUTPUT) bar.setMin(40);
             bar.setProgress(settings.v[i]);
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar s, int value, boolean fromUser) {
                     settings.set(index, value);
+                    if (index == Settings.OUTPUT) applyOutput();
                     label.setText(Settings.NAMES[index] + ": " + value);
                     refresh();
                 }
@@ -462,6 +508,7 @@ public class OverlayService extends Service {
         tint = null;
         if (display != null) display.release();
         display = null;
+        outputTexture = null;
         if (renderer != null) renderer.release();
         renderer = null;
         MediaProjection old = projection;

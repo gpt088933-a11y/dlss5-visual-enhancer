@@ -1,14 +1,31 @@
+#ifdef EXTERNAL
+#extension GL_OES_EGL_image_external : require
+#endif
 precision highp float;
 // Effects pass. The sharpening is a port of RCAS from AMD FidelityFX Super
 // Resolution 1.0, MIT license, see licenses/FSR-LICENSE.txt.
+#ifdef EXTERNAL
+// native resolution: read the captured frame directly, with no extra passes
+uniform samplerExternalOES uImage;
+uniform mat4 uTex;
+#else
 uniform sampler2D uImage;
+#endif
 uniform vec2 uStep, uOutSize;
 uniform float uPixel, uLevels;
 uniform float uSharp, uClarity, uGlow, uSat, uCon, uBright, uWarm, uVig, uScan, uCompare;
 varying vec2 vUv;
 
+vec3 sampleAt(vec2 uv) {
+#ifdef EXTERNAL
+    return texture2D(uImage, (uTex * vec4(uv, 0.0, 1.0)).xy).rgb;
+#else
+    return texture2D(uImage, uv).rgb;
+#endif
+}
+
 vec3 tap(float x, float y) {
-    return texture2D(uImage, vUv + vec2(x, y) * uStep).rgb;
+    return sampleAt(vUv + vec2(x, y) * uStep);
 }
 
 void main() {
@@ -21,7 +38,7 @@ void main() {
     if (uPixel > 1.0) {
         // pixel art: every block shows the colour at its centre
         vec2 block = (floor(vUv * uOutSize / uPixel) + 0.5) * uPixel / uOutSize;
-        col = texture2D(uImage, block).rgb;
+        col = sampleAt(block);
     } else if (uSharp > 0.0) {
         vec3 b = tap(0.0, -1.0), d = tap(-1.0, 0.0), f = tap(1.0, 0.0), h = tap(0.0, 1.0);
         vec3 mn = min(min(b, d), min(f, h));
@@ -32,7 +49,7 @@ void main() {
         float lobe = max(-0.1875, min(max(lobes.r, max(lobes.g, lobes.b)), 0.0)) * uSharp;
         col = (lobe * (b + d + f + h) + c) / (4.0 * lobe + 1.0);
     }
-    if (uPixel <= 1.0) {
+    if (uPixel <= 1.0 && uClarity + uGlow > 0.0) {
         // wider neighbourhood for local contrast and glow
         vec3 far = (tap(6.0, 6.0) + tap(-6.0, 6.0) + tap(6.0, -6.0) + tap(-6.0, -6.0)) * 0.25;
         col += (c - far) * uClarity * 0.6;

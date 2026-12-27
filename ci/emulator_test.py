@@ -77,47 +77,25 @@ def scroll(times):
 
 tap_text("Start Lite mode")
 open_target()
-shot("2-lite-bubble")
 tap(63, 510)
-shot("3-lite-panel")
-shell("input keyevent BACK")
-tap(63, 510)
-shot("4-lite-effect")
-scroll(2)       # touches must pass through the overlay
-shot("5-lite-scrolled")
-
+shot("2-lite-panel")
 shell("am force-stop com.gameglow")
+
 open_target()
 open_app()
 tap_text("Start Enhance mode")
-shot("6-consent")
-# Android 15 dialog: keep "A single app", then pick Chrome from the list.
 tap_text("Next", "Start", "Start now")
 tap_text("Chrome")
 time.sleep(3)
+shot("3-enhance-native")
 tap(63, 510)
-shot("7-enhance-panel")
-tap(223, 942)    # Before / After on
-tap(775, 1224)   # Ultra Perf (33%)
-tap(357, 837)    # Close
-shot("8-fsr-33")
-tap(63, 510)
-tap(223, 1329)   # FSR off
-tap(357, 837)
-shot("9-bilinear-33")
-tap(63, 510)
-tap(223, 942)    # Before / After off
-tap(775, 711)    # Pixel preset
-tap(357, 837)
-shot("10-pixel")
-tap(63, 510)
-tap(537, 711)    # Real* preset
-tap(357, 837)
-shot("11-real")
-shell("settings put system accelerometer_rotation 0")
-shell("settings put system user_rotation 1")
-time.sleep(5)
-shot("12-landscape")
+shot("4-enhance-panel")
+shell("am force-stop com.gameglow")
+open_app()
+scroll(3)
+shot("5-performance-card")
+tap_text("Pumili ng laro")
+shot("6-game-list")
 
 with open("shots/log.txt", "wb") as f:
     f.write(adb("logcat", "-d", "-s", "GameGlow:*", "AndroidRuntime:E"))

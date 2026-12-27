@@ -20,6 +20,8 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq glslang-tools
           glslangValidator app/src/main/assets/enhance.frag
+          (echo '#define EXTERNAL'; cat app/src/main/assets/enhance.frag) > /tmp/external.frag
+          glslangValidator /tmp/external.frag
           glslangValidator app/src/main/assets/upscale.frag
           glslangValidator app/src/main/assets/downscale.frag
       - name: Keep the same signing key between builds

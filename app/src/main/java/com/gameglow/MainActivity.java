@@ -2,7 +2,11 @@ package com.gameglow;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.pm.ResolveInfo;
 import android.graphics.drawable.GradientDrawable;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
@@ -15,9 +19,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
+
 public class MainActivity extends Activity {
     private static final int REQ_CAPTURE = 1;
     private TextView status;
+    private String game;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -44,7 +51,8 @@ public class MainActivity extends Activity {
         });
 
         LinearLayout enhance = card(box, "Enhance mode",
-                "FSR 1, sharpen, pixel mode, kulay. Android 14+. Piliin ang \"A single app\" "
+                "FSR 1, sharpen, pixel mode, kulay. May delay dahil nire-record ang screen; "
+                        + "gamitin ang Lite kung ayaw ng delay. Android 14+. Piliin ang \"A single app\" "
                         + "tapos ang laro mo. Kung wala ang option na iyon, i-Cancel.");
         button(enhance, "Start Enhance mode", () -> {
             if (!allowed()) return;
@@ -55,6 +63,19 @@ public class MainActivity extends Activity {
             MediaProjectionManager m = getSystemService(MediaProjectionManager.class);
             startActivityForResult(m.createScreenCaptureIntent(), REQ_CAPTURE);
         });
+
+        LinearLayout perf = card(box, "Performance (totoong pampabilis)",
+                "Binababa ang resolution ng mismong laro. Walang delay. Android 13+, at kailangang "
+                        + "i-run ang command sa adb o LADB. Hindi lahat ng laro sumusunod.");
+        TextView chosen = text(perf, "Laro: wala pa", 14, 0xFF00D4AA);
+        button(perf, "Pumili ng laro", () -> pickGame(chosen));
+        for (int percent : new int[]{85, 70, 60, 50}) {
+            button(perf, "Kopyahin: " + percent + "% resolution", () -> copy(
+                    "device_config put game_overlay " + game + " mode=2,downscaleFactor=0."
+                            + (percent < 100 ? percent : 0) + "; cmd game mode performance " + game));
+        }
+        button(perf, "Kopyahin: ibalik sa normal", () -> copy(
+                "device_config delete game_overlay " + game + "; cmd game mode standard " + game));
 
         button(box, "Stop GameGlow",
                 () -> stopService(new Intent(this, OverlayService.class)));
@@ -87,6 +108,29 @@ public class MainActivity extends Activity {
 
     private void toast(String s) {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+    }
+
+    private void pickGame(TextView label) {
+        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> apps = getPackageManager().queryIntentActivities(launcher, 0);
+        apps.sort((a, b) -> a.loadLabel(getPackageManager()).toString()
+                .compareToIgnoreCase(b.loadLabel(getPackageManager()).toString()));
+        CharSequence[] names = new CharSequence[apps.size()];
+        for (int i = 0; i < names.length; i++) names[i] = apps.get(i).loadLabel(getPackageManager());
+        new AlertDialog.Builder(this).setItems(names, (dialog, which) -> {
+            game = apps.get(which).activityInfo.packageName;
+            label.setText("Laro: " + names[which]);
+        }).show();
+    }
+
+    private void copy(String command) {
+        if (game == null) {
+            toast("Pumili muna ng laro.");
+            return;
+        }
+        getSystemService(ClipboardManager.class)
+                .setPrimaryClip(ClipData.newPlainText("GameGlow", command));
+        toast("Nakopya. I-paste sa adb shell o LADB, tapos i-restart ang laro.");
     }
 
     @Override
