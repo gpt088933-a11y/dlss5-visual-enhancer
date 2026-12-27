@@ -22,8 +22,6 @@ jobs:
           glslangValidator app/src/main/assets/enhance.frag
           (echo '#define EXTERNAL'; cat app/src/main/assets/enhance.frag) > /tmp/external.frag
           glslangValidator /tmp/external.frag
-          glslangValidator app/src/main/assets/upscale.frag
-          glslangValidator app/src/main/assets/downscale.frag
       - name: Keep the same signing key between builds
         uses: actions/cache@v4
         with:

@@ -26,7 +26,7 @@ final class Settings {
 
     static final String[] MODE_NAMES = {"Native", "Ultra Q", "Quality", "Balanced", "Perf",
             "Ultra Perf"};
-    static final int[] MODE_SCALES = {100, 77, 67, 59, 50, 33};
+    static final int[] MODE_SCALES = {100, 85, 77, 67, 59, 50};
 
     final int[] v = new int[COUNT];
     volatile boolean compare;

@@ -94,13 +94,9 @@ tap(223, 942)    # Before / After on
 tap(360, 836)    # Close
 shot("4a-native-split")
 tap(63, 510)
-tap(774, 1226)   # Ultra Perf (33%)
+tap(774, 1226)   # Ultra Perf (50% output)
 tap(360, 836)
-shot("4b-fsr-33")
-tap(63, 510)
-tap(223, 1329)   # FSR off
-tap(360, 836)
-shot("4c-bilinear-33")
+shot("4b-ultra-perf")
 shell("am force-stop com.gameglow")
 open_app()
 scroll(3)

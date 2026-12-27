@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
         });
 
         LinearLayout enhance = card(box, "Enhance mode",
-                "FSR 1, sharpen, pixel mode, kulay. May delay dahil nire-record ang screen; "
+                "FSR 1 sharpen (RCAS), pixel mode, kulay. May delay dahil nire-record ang screen; "
                         + "gamitin ang Lite kung ayaw ng delay. Android 14+. Piliin ang \"A single app\" "
                         + "tapos ang laro mo. Kung wala ang option na iyon, i-Cancel.");
         button(enhance, "Start Enhance mode", () -> {

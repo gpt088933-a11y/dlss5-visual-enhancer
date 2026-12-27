@@ -187,7 +187,7 @@ public class OverlayService extends Service {
                 viewW = w;
                 viewH = h;
                 applyOutput();
-                renderer = new Renderer(asset("downscale.frag"), asset("upscale.frag"), asset("enhance.frag"), new Surface(out), settings, w, h,
+                renderer = new Renderer(asset("enhance.frag"), new Surface(out), settings, w, h,
                         input -> main.post(() -> attach(input)));
                 applyResolution();
             }
@@ -399,7 +399,7 @@ public class OverlayService extends Service {
 
         if (!lite) {
             TextView title = new TextView(this);
-            title.setText("Performance mode (resolution ng capture)");
+            title.setText("Performance mode (mas mababa = mas magaan)");
             title.setTextColor(0xFF00D4AA);
             box.addView(title);
             LinearLayout modes = null;
@@ -410,20 +410,12 @@ public class OverlayService extends Service {
                 }
                 final int scale = Settings.MODE_SCALES[m];
                 modes.addView(chip(Settings.MODE_NAMES[m], () -> {
-                    if (bars[Settings.SCALE] != null) bars[Settings.SCALE].setProgress(scale);
-                    settings.set(Settings.SCALE, scale);
+                    if (bars[Settings.OUTPUT] != null) bars[Settings.OUTPUT].setProgress(scale);
+                    settings.set(Settings.OUTPUT, scale);
+                    applyOutput();
                     refresh();
                 }), new LinearLayout.LayoutParams(0, -2, 1));
             }
-            CheckBox fsr = new CheckBox(this);
-            fsr.setText("FSR 1 upscaling (kapag below Native)");
-            fsr.setTextColor(Color.WHITE);
-            fsr.setChecked(settings.v[Settings.FSR] == 1);
-            fsr.setOnCheckedChangeListener((v, on) -> {
-                settings.set(Settings.FSR, on ? 1 : 0);
-                refresh();
-            });
-            box.addView(fsr);
         }
 
         if (lite) {
@@ -444,11 +436,11 @@ public class OverlayService extends Service {
         }
 
         for (int i = 0; i < Settings.FSR; i++) {
+            if (i == Settings.SCALE) continue;
             // Sharpness, saturation, contrast and quality need screen capture.
             if (lite && (i == Settings.SHARP || i == Settings.CLARITY || i == Settings.GLOW
                     || i == Settings.SATURATION
-                    || i == Settings.CONTRAST || i == Settings.RETRO
-                    || i == Settings.SCALE || i == Settings.OUTPUT)) continue;
+                    || i == Settings.CONTRAST || i == Settings.RETRO || i == Settings.OUTPUT)) continue;
             final int index = i;
             TextView label = new TextView(this);
             label.setTextColor(Color.WHITE);
@@ -457,7 +449,6 @@ public class OverlayService extends Service {
             bar.setProgressTintList(ColorStateList.valueOf(0xFF00D4AA));
             bar.setThumbTintList(ColorStateList.valueOf(0xFF00D4AA));
             bar.setMax(100);
-            if (i == Settings.SCALE) bar.setMin(33);
             if (i == Settings.OUTPUT) bar.setMin(40);
             bar.setProgress(settings.v[i]);
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
