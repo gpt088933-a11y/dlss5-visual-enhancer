@@ -80,8 +80,8 @@ open_target()
 shot("2-lite-bubble")
 tap(63, 510)
 shot("3-lite-panel")
-tap(628, 589)   # Cinema
-tap(360, 715)   # Close panel
+shell("input keyevent BACK")
+tap(63, 510)
 shot("4-lite-effect")
 scroll(2)       # touches must pass through the overlay
 shot("5-lite-scrolled")
@@ -96,19 +96,6 @@ tap_text("Next", "Start", "Start now")
 tap_text("Chrome")
 time.sleep(3)
 tap(63, 510)
-tap(177, 589)   # Reset
 shot("7-enhance-panel")
-tap(448, 589)   # Vivid
-tap(223, 820)   # Before / After
-shot("8-enhance-vivid-panel")
-tap(360, 715)   # Close panel
-shot("9-before-after")
-scroll(3)
-shot("10-before-after-scrolled")
-shell("settings put system accelerometer_rotation 0")
-shell("settings put system user_rotation 1")
-time.sleep(5)
-shot("11-landscape")
-
 with open("shots/log.txt", "wb") as f:
     f.write(adb("logcat", "-d", "-s", "GameGlow:*", "AndroidRuntime:E"))

@@ -76,7 +76,7 @@ public class OverlayService extends Service {
             return START_NOT_STICKY;
         }
         Intent data = intent.getParcelableExtra(EXTRA_DATA);
-        boolean enhance = data != null && Build.VERSION.SDK_INT >= 35;
+        boolean enhance = data != null && Build.VERSION.SDK_INT >= 34;
         clearAll();
         goForeground(enhance);
         if (enhance) startEnhance(intent.getIntExtra(EXTRA_CODE, 0), data);
@@ -169,7 +169,7 @@ public class OverlayService extends Service {
             @Override
             public void onSurfaceTextureAvailable(SurfaceTexture out, int w, int h) {
                 if (projection == null) return;
-                renderer = new Renderer(shader(), new Surface(out), settings, w, h,
+                renderer = new Renderer(asset("upscale.frag"), asset("enhance.frag"), new Surface(out), settings, w, h,
                         input -> main.post(() -> attach(input)));
                 applyResolution();
             }
@@ -189,8 +189,8 @@ public class OverlayService extends Service {
         wm.addView(effect, fullScreen());
     }
 
-    private String shader() {
-        try (InputStream in = getAssets().open("enhance.frag")) {
+    private String asset(String name) {
+        try (InputStream in = getAssets().open(name)) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
             for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
@@ -225,7 +225,7 @@ public class OverlayService extends Service {
     }
 
     private Point scaled() {
-        float s = Math.max(50, settings.v[Settings.SCALE]) / 100f;
+        float s = Math.max(33, settings.v[Settings.SCALE]) / 100f;
         return new Point(Math.round(capW * s), Math.round(capH * s));
     }
 
@@ -311,6 +311,17 @@ public class OverlayService extends Service {
         wm.addView(bubble, bubbleParams);
     }
 
+    private Button chip(String name, Runnable action) {
+        Button b = new Button(this);
+        b.setText(name);
+        b.setTextSize(11);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundTintList(ColorStateList.valueOf(0xFF6C5CE7));
+        b.setOnClickListener(v -> action.run());
+        return b;
+    }
+
     private void refresh() {
         if (tint != null) tint.invalidate();
         if (renderer != null) renderer.redraw();
@@ -327,25 +338,21 @@ public class OverlayService extends Service {
         box.setPadding(dp(14), dp(10), dp(14), dp(10));
 
         SeekBar[] bars = new SeekBar[Settings.COUNT];
-        LinearLayout presets = new LinearLayout(this);
+        LinearLayout row = null;
         for (int p = 0; p < Settings.PRESET_NAMES.length; p++) {
+            if (p % 3 == 0) {
+                row = new LinearLayout(this);
+                box.addView(row);
+            }
             final int[] values = Settings.PRESETS[p];
-            Button b = new Button(this);
-            b.setText(Settings.PRESET_NAMES[p]);
-            b.setTextSize(11);
-            b.setAllCaps(false);
-            b.setTextColor(Color.WHITE);
-            b.setBackgroundTintList(ColorStateList.valueOf(0xFF6C5CE7));
-            b.setOnClickListener(v -> {
+            row.addView(chip(Settings.PRESET_NAMES[p], () -> {
                 for (int i = 0; i < values.length; i++) {
-                    settings.set(i, values[i]);
                     if (bars[i] != null) bars[i].setProgress(values[i]);
+                    settings.set(i, values[i]);
                 }
                 refresh();
-            });
-            presets.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+            }), new LinearLayout.LayoutParams(0, -2, 1));
         }
-        box.addView(presets);
 
         LinearLayout actions = new LinearLayout(this);
         Button close = new Button(this);
@@ -370,11 +377,42 @@ public class OverlayService extends Service {
             box.addView(compare);
         }
 
-        for (int i = 0; i < Settings.COUNT; i++) {
+        if (!lite) {
+            TextView title = new TextView(this);
+            title.setText("Performance mode (resolution ng capture)");
+            title.setTextColor(0xFF00D4AA);
+            box.addView(title);
+            LinearLayout modes = null;
+            for (int m = 0; m < Settings.MODE_NAMES.length; m++) {
+                if (m % 3 == 0) {
+                    modes = new LinearLayout(this);
+                    box.addView(modes);
+                }
+                final int scale = Settings.MODE_SCALES[m];
+                modes.addView(chip(Settings.MODE_NAMES[m], () -> {
+                    if (bars[Settings.SCALE] != null) bars[Settings.SCALE].setProgress(scale);
+                    settings.set(Settings.SCALE, scale);
+                    applyResolution();
+                    refresh();
+                }), new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            CheckBox fsr = new CheckBox(this);
+            fsr.setText("FSR 1 upscaling (kapag below Native)");
+            fsr.setTextColor(Color.WHITE);
+            fsr.setChecked(settings.v[Settings.FSR] == 1);
+            fsr.setOnCheckedChangeListener((v, on) -> {
+                settings.set(Settings.FSR, on ? 1 : 0);
+                refresh();
+            });
+            box.addView(fsr);
+        }
+
+        for (int i = 0; i < Settings.FSR; i++) {
             // Sharpness, saturation, contrast and quality need screen capture.
             if (lite && (i == Settings.SHARP || i == Settings.CLARITY || i == Settings.GLOW
                     || i == Settings.SATURATION
-                    || i == Settings.CONTRAST || i == Settings.SCALE)) continue;
+                    || i == Settings.CONTRAST || i == Settings.PIXEL || i == Settings.RETRO
+                    || i == Settings.SCALE)) continue;
             final int index = i;
             TextView label = new TextView(this);
             label.setTextColor(Color.WHITE);
@@ -383,7 +421,7 @@ public class OverlayService extends Service {
             bar.setProgressTintList(ColorStateList.valueOf(0xFF00D4AA));
             bar.setThumbTintList(ColorStateList.valueOf(0xFF00D4AA));
             bar.setMax(100);
-            if (i == Settings.SCALE) bar.setMin(50);
+            if (i == Settings.SCALE) bar.setMin(33);
             bar.setProgress(settings.v[i]);
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
