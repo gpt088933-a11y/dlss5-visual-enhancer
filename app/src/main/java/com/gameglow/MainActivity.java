@@ -44,12 +44,12 @@ public class MainActivity extends Activity {
         });
 
         LinearLayout enhance = card(box, "Enhance mode",
-                "Sharpen, clarity, glow at kulay. Android 14+. Piliin ang \"A single app\" "
+                "Sharpen, clarity, glow at kulay. Android 15+. Piliin ang \"A single app\" "
                         + "tapos ang laro mo. HUWAG \"Entire screen\".");
         button(enhance, "Start Enhance mode", () -> {
             if (!allowed()) return;
-            if (Build.VERSION.SDK_INT < 34) {
-                toast("Kailangan ng Android 14 pataas. Gamitin ang Lite mode.");
+            if (Build.VERSION.SDK_INT < 35) {
+                toast("Kailangan ng Android 15 pataas. Gamitin ang Lite mode.");
                 return;
             }
             MediaProjectionManager m = getSystemService(MediaProjectionManager.class);

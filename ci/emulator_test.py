@@ -43,13 +43,22 @@ def open_app():
     time.sleep(3)
 
 
+def open_target():
+    shell("am start -a android.intent.action.VIEW -d https://en.wikipedia.org/wiki/Parrot com.android.chrome")
+    time.sleep(8)
+
+
 adb("install", "-g", "app/build/outputs/apk/debug/app-debug.apk")
 shell("appops set com.gameglow SYSTEM_ALERT_WINDOW allow")
+shell("echo 'chrome --disable-fre --no-first-run' > /data/local/tmp/chrome-command-line")
+shell("am set-debug-app --persistent com.android.chrome")
+open_target()
+tap_text("No thanks", "Got it")
 open_app()
 shot("1-home")
 
 tap_text("Start Lite mode")
-shell("am start -a android.settings.SETTINGS")
+open_target()
 shot("2-lite-bubble")
 shell("input tap 63 510")
 shot("3-lite-panel")
@@ -58,17 +67,19 @@ tap_text("Close panel")
 shot("4-lite-effect")
 
 shell("am force-stop com.gameglow")
+open_target()
 open_app()
 tap_text("Start Enhance mode")
 shot("5-consent")
-# Android 14 dialog: keep "A single app", then pick Settings from the list.
-tap_text("Next", "Start")
+# Android 15 dialog: keep "A single app", then pick Chrome from the list.
+tap_text("Next", "Start", "Start now")
 shot("6-picker")
-tap_text("Settings")
+tap_text("Chrome")
 shot("7-enhance-bubble")
 shell("input tap 63 510")
 shot("8-enhance-panel")
 tap_text("Vivid")
+tap_text("Before / After (kaliwa = original)")
 tap_text("Close panel")
 shot("9-enhance-effect")
 

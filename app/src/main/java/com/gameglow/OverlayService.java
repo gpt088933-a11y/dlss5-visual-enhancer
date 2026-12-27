@@ -76,7 +76,7 @@ public class OverlayService extends Service {
             return START_NOT_STICKY;
         }
         Intent data = intent.getParcelableExtra(EXTRA_DATA);
-        boolean enhance = data != null && Build.VERSION.SDK_INT >= 34;
+        boolean enhance = data != null && Build.VERSION.SDK_INT >= 35;
         clearAll();
         goForeground(enhance);
         if (enhance) startEnhance(intent.getIntExtra(EXTRA_CODE, 0), data);
