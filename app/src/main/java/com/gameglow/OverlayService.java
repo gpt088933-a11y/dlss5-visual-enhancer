@@ -1,0 +1,416 @@
+package com.gameglow;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Point;
+import android.graphics.SurfaceTexture;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.hardware.input.InputManager;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.view.Display;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.TextureView;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+public class OverlayService extends Service {
+    static final String EXTRA_CODE = "code", EXTRA_DATA = "data";
+    private static final String ACTION_STOP = "stop";
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private WindowManager wm;
+    private Settings settings;
+
+    private View effect;            // full screen, never takes touches
+    private TintView tint;
+    private View bubble, panel;
+    private WindowManager.LayoutParams bubbleParams;
+
+    private MediaProjection projection;
+    private VirtualDisplay display;
+    private Renderer renderer;
+    private int capW, capH;
+
+    @Override
+    public IBinder onBind(Intent intent) { return null; }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        wm = getSystemService(WindowManager.class);
+        settings = new Settings(this);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null || ACTION_STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        Intent data = intent.getParcelableExtra(EXTRA_DATA);
+        boolean enhance = data != null && Build.VERSION.SDK_INT >= 34;
+        clearAll();
+        goForeground(enhance);
+        if (enhance) startEnhance(intent.getIntExtra(EXTRA_CODE, 0), data);
+        else startLite();
+        addBubble();
+        return START_NOT_STICKY;
+    }
+
+    private void goForeground(boolean enhance) {
+        getSystemService(NotificationManager.class).createNotificationChannel(
+                new NotificationChannel("gg", "GameGlow", NotificationManager.IMPORTANCE_LOW));
+        PendingIntent stop = PendingIntent.getService(this, 0,
+                new Intent(this, OverlayService.class).setAction(ACTION_STOP),
+                PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(this, "gg")
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle("GameGlow is running")
+                .setContentText("Tap to stop")
+                .setContentIntent(stop)
+                .build();
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(1, n, enhance
+                    ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                    : ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(1, n);
+        }
+    }
+
+    // ---- full screen layers ----
+
+    private WindowManager.LayoutParams fullScreen() {
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        // Android 12+ blocks touches through overlays more opaque than this.
+        if (Build.VERSION.SDK_INT >= 31) {
+            lp.alpha = getSystemService(InputManager.class).getMaximumObscuringOpacityForTouch();
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            lp.setFitInsetsTypes(0);
+            lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        }
+        return lp;
+    }
+
+    private void startLite() {
+        tint = new TintView(this, settings);
+        effect = tint;
+        wm.addView(effect, fullScreen());
+    }
+
+    private void startEnhance(int code, Intent data) {
+        projection = getSystemService(MediaProjectionManager.class).getMediaProjection(code, data);
+        if (projection == null) {
+            stopSelf();
+            return;
+        }
+        final MediaProjection mine = projection;
+        mine.registerCallback(new MediaProjection.Callback() {
+            @Override
+            public void onStop() {
+                if (projection == mine) stopSelf();
+            }
+
+            @Override
+            public void onCapturedContentResize(int width, int height) { resize(width, height); }
+
+            @Override
+            public void onCapturedContentVisibilityChanged(boolean visible) {
+                // Hide the effect when the captured game is not on screen.
+                if (effect != null) effect.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+            }
+        }, main);
+
+        Point size = screenSize();
+        capW = size.x;
+        capH = size.y;
+
+        TextureView view = new TextureView(this);
+        view.setOpaque(false);
+        view.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(SurfaceTexture out, int w, int h) {
+                if (projection == null) return;
+                renderer = new Renderer(new Surface(out), settings, w, h,
+                        input -> main.post(() -> attach(input)));
+                applyResolution();
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) {
+                if (renderer != null) renderer.setOutputSize(w, h);
+            }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { return true; }
+
+            @Override
+            public void onSurfaceTextureUpdated(SurfaceTexture s) { }
+        });
+        effect = view;
+        wm.addView(effect, fullScreen());
+    }
+
+    private void attach(Surface input) {
+        if (projection == null || display != null) return;
+        Point size = scaled();
+        display = projection.createVirtualDisplay("gameglow", size.x, size.y,
+                getResources().getDisplayMetrics().densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, input, null, null);
+    }
+
+    private void resize(int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        capW = width;
+        capH = height;
+        applyResolution();
+    }
+
+    private void applyResolution() {
+        if (renderer == null) return;
+        Point size = scaled();
+        renderer.resize(size.x, size.y);
+        if (display != null) {
+            display.resize(size.x, size.y, getResources().getDisplayMetrics().densityDpi);
+        }
+    }
+
+    private Point scaled() {
+        float s = Math.max(50, settings.v[Settings.SCALE]) / 100f;
+        return new Point(Math.round(capW * s), Math.round(capH * s));
+    }
+
+    private Point screenSize() {
+        Point p = new Point();
+        getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getRealSize(p);
+        return p;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (bubble != null) {
+            bubbleParams.x = 0;
+            bubbleParams.y = dp(120);
+            wm.updateViewLayout(bubble, bubbleParams);
+        }
+        closePanel();
+    }
+
+    // ---- floating bubble and settings window ----
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
+    }
+
+    private WindowManager.LayoutParams floating(int w, int h) {
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, h,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        return lp;
+    }
+
+    private static GradientDrawable rounded(int color, float radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        return d;
+    }
+
+    private void addBubble() {
+        TextView b = new TextView(this);
+        b.setText("GG");
+        b.setTextColor(Color.WHITE);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(rounded(0xCC6C5CE7, dp(24)));
+        bubble = b;
+        bubbleParams = floating(dp(48), dp(48));
+        bubbleParams.y = dp(120);
+        b.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY;
+            int startX, startY;
+            boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                        startX = bubbleParams.x;
+                        startY = bubbleParams.y;
+                        moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                        if (Math.abs(dx) + Math.abs(dy) > dp(8)) moved = true;
+                        if (moved) {
+                            bubbleParams.x = startX + (int) dx;
+                            bubbleParams.y = startY + (int) dy;
+                            wm.updateViewLayout(bubble, bubbleParams);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!moved) togglePanel();
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+        wm.addView(bubble, bubbleParams);
+    }
+
+    private void togglePanel() {
+        if (panel != null) {
+            closePanel();
+            return;
+        }
+        boolean lite = tint != null;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(10));
+
+        SeekBar[] bars = new SeekBar[Settings.COUNT];
+        LinearLayout presets = new LinearLayout(this);
+        for (int p = 0; p < Settings.PRESET_NAMES.length; p++) {
+            final int[] values = Settings.PRESETS[p];
+            Button b = new Button(this);
+            b.setText(Settings.PRESET_NAMES[p]);
+            b.setTextSize(10);
+            b.setOnClickListener(v -> {
+                for (int i = 0; i < values.length; i++) {
+                    settings.set(i, values[i]);
+                    if (bars[i] != null) bars[i].setProgress(values[i]);
+                }
+                if (tint != null) tint.invalidate();
+            });
+            presets.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        box.addView(presets);
+
+        for (int i = 0; i < Settings.COUNT; i++) {
+            // Sharpness, saturation, contrast and quality need screen capture.
+            if (lite && (i == Settings.SHARP || i == Settings.SATURATION
+                    || i == Settings.CONTRAST || i == Settings.SCALE)) continue;
+            final int index = i;
+            TextView label = new TextView(this);
+            label.setTextColor(Color.WHITE);
+            label.setText(Settings.NAMES[i] + ": " + settings.v[i]);
+            SeekBar bar = new SeekBar(this);
+            bar.setMax(100);
+            if (i == Settings.SCALE) bar.setMin(50);
+            bar.setProgress(settings.v[i]);
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar s, int value, boolean fromUser) {
+                    settings.set(index, value);
+                    label.setText(Settings.NAMES[index] + ": " + value);
+                    if (tint != null) tint.invalidate();
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar s) { }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar s) {
+                    if (index == Settings.SCALE) applyResolution();
+                }
+            });
+            bars[i] = bar;
+            box.addView(label);
+            box.addView(bar);
+        }
+
+        if (!lite) {
+            CheckBox compare = new CheckBox(this);
+            compare.setText("Before / After (kaliwa = original)");
+            compare.setTextColor(Color.WHITE);
+            compare.setChecked(settings.compare);
+            compare.setOnCheckedChangeListener((v, on) -> settings.compare = on);
+            box.addView(compare);
+        }
+
+        Button close = new Button(this);
+        close.setText("Close panel");
+        close.setOnClickListener(v -> closePanel());
+        box.addView(close);
+        Button stop = new Button(this);
+        stop.setText("Stop GameGlow");
+        stop.setOnClickListener(v -> stopSelf());
+        box.addView(stop);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackground(rounded(0xE6202028, dp(14)));
+        scroll.addView(box);
+        panel = scroll;
+        Point size = screenSize();
+        WindowManager.LayoutParams lp = floating(Math.min(dp(300), size.x),
+                Math.min(dp(460), size.y - dp(48)));
+        lp.gravity = Gravity.CENTER;
+        wm.addView(panel, lp);
+    }
+
+    private void closePanel() {
+        if (panel != null) wm.removeView(panel);
+        panel = null;
+    }
+
+    // ---- cleanup ----
+
+    private void clearAll() {
+        closePanel();
+        if (bubble != null) wm.removeView(bubble);
+        bubble = null;
+        if (effect != null) wm.removeView(effect);
+        effect = null;
+        tint = null;
+        if (display != null) display.release();
+        display = null;
+        if (renderer != null) renderer.release();
+        renderer = null;
+        MediaProjection old = projection;
+        projection = null;
+        if (old != null) old.stop();
+    }
+
+    @Override
+    public void onDestroy() {
+        clearAll();
+        super.onDestroy();
+    }
+}
