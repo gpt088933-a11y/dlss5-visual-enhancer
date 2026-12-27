@@ -97,5 +97,27 @@ tap_text("Chrome")
 time.sleep(3)
 tap(63, 510)
 shot("7-enhance-panel")
+tap(223, 942)    # Before / After on
+tap(775, 1224)   # Ultra Perf (33%)
+tap(357, 837)    # Close
+shot("8-fsr-33")
+tap(63, 510)
+tap(223, 1329)   # FSR off
+tap(357, 837)
+shot("9-bilinear-33")
+tap(63, 510)
+tap(223, 942)    # Before / After off
+tap(775, 711)    # Pixel preset
+tap(357, 837)
+shot("10-pixel")
+tap(63, 510)
+tap(537, 711)    # Real* preset
+tap(357, 837)
+shot("11-real")
+shell("settings put system accelerometer_rotation 0")
+shell("settings put system user_rotation 1")
+time.sleep(5)
+shot("12-landscape")
+
 with open("shots/log.txt", "wb") as f:
     f.write(adb("logcat", "-d", "-s", "GameGlow:*", "AndroidRuntime:E"))
