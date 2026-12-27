@@ -169,7 +169,7 @@ public class OverlayService extends Service {
             @Override
             public void onSurfaceTextureAvailable(SurfaceTexture out, int w, int h) {
                 if (projection == null) return;
-                renderer = new Renderer(asset("upscale.frag"), asset("enhance.frag"), new Surface(out), settings, w, h,
+                renderer = new Renderer(asset("downscale.frag"), asset("upscale.frag"), asset("enhance.frag"), new Surface(out), settings, w, h,
                         input -> main.post(() -> attach(input)));
                 applyResolution();
             }
@@ -202,8 +202,7 @@ public class OverlayService extends Service {
 
     private void attach(Surface input) {
         if (projection == null || display != null) return;
-        Point size = scaled();
-        display = projection.createVirtualDisplay("gameglow", size.x, size.y,
+        display = projection.createVirtualDisplay("gameglow", capW, capH,
                 getResources().getDisplayMetrics().densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, input, null, null);
     }
@@ -217,16 +216,10 @@ public class OverlayService extends Service {
 
     private void applyResolution() {
         if (renderer == null) return;
-        Point size = scaled();
-        renderer.resize(size.x, size.y);
+        renderer.resize(capW, capH);
         if (display != null) {
-            display.resize(size.x, size.y, getResources().getDisplayMetrics().densityDpi);
+            display.resize(capW, capH, getResources().getDisplayMetrics().densityDpi);
         }
-    }
-
-    private Point scaled() {
-        float s = Math.max(33, settings.v[Settings.SCALE]) / 100f;
-        return new Point(Math.round(capW * s), Math.round(capH * s));
     }
 
     private Point screenSize() {
@@ -392,7 +385,6 @@ public class OverlayService extends Service {
                 modes.addView(chip(Settings.MODE_NAMES[m], () -> {
                     if (bars[Settings.SCALE] != null) bars[Settings.SCALE].setProgress(scale);
                     settings.set(Settings.SCALE, scale);
-                    applyResolution();
                     refresh();
                 }), new LinearLayout.LayoutParams(0, -2, 1));
             }
@@ -436,7 +428,6 @@ public class OverlayService extends Service {
 
                 @Override
                 public void onStopTrackingTouch(SeekBar s) {
-                    if (index == Settings.SCALE) applyResolution();
                 }
             });
             bars[i] = bar;

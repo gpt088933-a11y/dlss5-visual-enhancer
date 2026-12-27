@@ -29,7 +29,7 @@ final class Renderer {
             + "  gl_Position = vec4(aPos, 0.0, 1.0);\n"
             + "}\n";
 
-    private final String upscaleSource, enhanceSource;
+    private final String downscaleSource, upscaleSource, enhanceSource;
     private final HandlerThread thread = new HandlerThread("gameglow-gl");
     private final Handler gl;
     private final Settings settings;
@@ -40,13 +40,15 @@ final class Renderer {
     private EGLSurface window;
     private SurfaceTexture texture;
     private Surface input;
-    private int upscale, enhance, camera, middle, framebuffer, middleW, middleH;
+    private int downscale, upscale, enhance, camera;
+    private final int[] low = new int[4], full = new int[4]; // texture, fbo, width, height
     private int outW, outH, inW = 1, inH = 1;
     private final float[] matrix = new float[16];
     private FloatBuffer quad;
     private boolean hasFrame;
 
-    Renderer(String upscaler, String enhancer, Surface out, Settings s, int w, int h, Consumer<Surface> ready) {
+    Renderer(String downscaler, String upscaler, String enhancer, Surface out, Settings s, int w, int h, Consumer<Surface> ready) {
+        downscaleSource = downscaler;
         upscaleSource = upscaler;
         enhanceSource = enhancer;
         output = out;
@@ -119,6 +121,7 @@ final class Renderer {
                 new int[]{EGL14.EGL_NONE}, 0);
         EGL14.eglMakeCurrent(egl, window, window, context);
 
+        downscale = link(downscaleSource);
         upscale = link(upscaleSource);
         enhance = link(enhanceSource);
 
@@ -126,10 +129,10 @@ final class Renderer {
         quad.put(new float[]{-1, -1, 1, -1, -1, 1, 1, 1}).position(0);
 
         camera = newTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES);
-        middle = newTexture(GLES20.GL_TEXTURE_2D);
-        int[] fb = new int[1];
-        GLES20.glGenFramebuffers(1, fb, 0);
-        framebuffer = fb[0];
+        for (int[] target : new int[][]{low, full}) {
+            target[0] = newTexture(GLES20.GL_TEXTURE_2D);
+            GLES20.glGenFramebuffers(1, target, 1);
+        }
 
         texture = new SurfaceTexture(camera);
         texture.setOnFrameAvailableListener(t -> {
@@ -188,34 +191,48 @@ final class Renderer {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
     }
 
+    /** Binds an off-screen target, reallocating it when the size changes. */
+    private static void bind(int[] target, int w, int h) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target[1]);
+        if (target[2] != w || target[3] != h) {
+            target[2] = w;
+            target[3] = h;
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, target[0]);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0,
+                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
+                    GLES20.GL_TEXTURE_2D, target[0], 0);
+        }
+        GLES20.glViewport(0, 0, w, h);
+    }
+
     private void draw() {
         int[] v = settings.v;
-        if (middleW != outW || middleH != outH) {
-            middleW = outW;
-            middleH = outH;
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, middle);
-            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, outW, outH, 0,
-                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer);
-            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
-                    GLES20.GL_TEXTURE_2D, middle, 0);
-        }
-        GLES20.glViewport(0, 0, outW, outH);
+        float scale = Math.max(33, v[Settings.SCALE]) / 100f;
+        int lowW = Math.round(inW * scale), lowH = Math.round(inH * scale);
 
-        // pass 1: captured frame -> full resolution (FSR EASU or plain bilinear)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer);
-        GLES20.glUseProgram(upscale);
+        // pass 0: captured frame -> chosen render resolution
+        bind(low, lowW, lowH);
+        GLES20.glUseProgram(downscale);
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, camera);
-        GLES20.glUniformMatrix4fv(location(upscale, "uTex"), 1, false, matrix, 0);
-        GLES20.glUniform2f(location(upscale, "uInSize"), inW, inH);
+        GLES20.glUniformMatrix4fv(location(downscale, "uTex"), 1, false, matrix, 0);
+        GLES20.glUniform2f(location(downscale, "uStep"), 1f / lowW, 1f / lowH);
+        quad();
+
+        // pass 1: back up to the screen resolution (FSR EASU or plain bilinear)
+        bind(full, outW, outH);
+        GLES20.glUseProgram(upscale);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, low[0]);
+        GLES20.glUniform2f(location(upscale, "uInSize"), lowW, lowH);
         GLES20.glUniform1f(location(upscale, "uFsr"),
-                v[Settings.FSR] == 1 && inW < outW ? 1f : 0f);
+                v[Settings.FSR] == 1 && lowW < outW ? 1f : 0f);
         quad();
 
         // pass 2: sharpening and looks
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
         GLES20.glUseProgram(enhance);
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, middle);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, full[0]);
+        GLES20.glViewport(0, 0, outW, outH);
         GLES20.glUniform2f(location(enhance, "uStep"), 1f / outW, 1f / outH);
         GLES20.glUniform2f(location(enhance, "uOutSize"), outW, outH);
         uniform("uSharp", v[Settings.SHARP] / 100f);

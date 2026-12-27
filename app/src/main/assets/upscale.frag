@@ -1,16 +1,14 @@
-#extension GL_OES_EGL_image_external : require
 precision highp float;
 // Upscaling pass. EASU is a GLSL ES port of AMD FidelityFX Super Resolution 1.0
 // (ffx_fsr1.h), Copyright (c) 2021 Advanced Micro Devices, Inc. MIT license,
 // see licenses/FSR-LICENSE.txt.
-uniform samplerExternalOES uImage;
-uniform mat4 uTex;
+uniform sampler2D uImage;
 uniform vec2 uInSize;
 uniform float uFsr;
 varying vec2 vUv;
 
 vec3 load(vec2 pixel) {
-    return texture2D(uImage, (uTex * vec4(pixel / uInSize, 0.0, 1.0)).xy).rgb;
+    return texture2D(uImage, pixel / uInSize).rgb;
 }
 float luma2(vec3 c) { return c.b * 0.5 + c.r * 0.5 + c.g; }
 
@@ -43,7 +41,7 @@ void tapF(inout vec3 aC, inout float aW, vec2 off, vec2 dir, vec2 len,
 
 void main() {
     if (uFsr < 0.5) {
-        gl_FragColor = vec4(texture2D(uImage, (uTex * vec4(vUv, 0.0, 1.0)).xy).rgb, 1.0);
+        gl_FragColor = vec4(texture2D(uImage, vUv).rgb, 1.0);
         return;
     }
     vec2 pp = vUv * uInSize - 0.5;
