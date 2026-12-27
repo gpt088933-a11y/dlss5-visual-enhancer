@@ -23,6 +23,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -55,6 +56,29 @@ public class OverlayService extends Service {
     private WindowManager.LayoutParams bubbleParams;
 
     private MediaProjection projection;
+    private int lastFrames;
+    private long lastTick;
+    private final Runnable meter = new Runnable() {
+        @Override
+        public void run() {
+            if (bubble == null) return;
+            long now = SystemClock.elapsedRealtime();
+            String text;
+            if (tint != null) {
+                // Lite mode cannot see the game's frames, so show the screen's refresh rate
+                text = Math.round(getSystemService(DisplayManager.class)
+                        .getDisplay(Display.DEFAULT_DISPLAY).getRefreshRate()) + "\nHz";
+            } else {
+                int total = renderer == null ? 0 : renderer.frames;
+                long passed = Math.max(1, now - lastTick);
+                text = Math.round(Math.max(0, total - lastFrames) * 1000f / passed) + "\nFPS";
+                lastFrames = total;
+            }
+            lastTick = now;
+            ((TextView) bubble).setText(text);
+            main.postDelayed(this, 1000);
+        }
+    };
     private VirtualDisplay display;
     private Renderer renderer;
     private int capW, capH, viewW, viewH;
@@ -290,11 +314,12 @@ public class OverlayService extends Service {
     private void addBubble() {
         TextView b = new TextView(this);
         b.setText("GG");
+        b.setTextSize(12);
         b.setTextColor(Color.WHITE);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(rounded(0xCC6C5CE7, dp(24)));
+        b.setBackground(rounded(0xCC6C5CE7, dp(28)));
         bubble = b;
-        bubbleParams = floating(dp(48), dp(48));
+        bubbleParams = floating(dp(56), dp(56));
         bubbleParams.y = dp(120);
         b.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
@@ -329,6 +354,9 @@ public class OverlayService extends Service {
             }
         });
         wm.addView(bubble, bubbleParams);
+        lastFrames = 0;
+        lastTick = SystemClock.elapsedRealtime();
+        main.postDelayed(meter, 1000);
     }
 
     private Button chip(String name, Runnable action) {
@@ -491,6 +519,7 @@ public class OverlayService extends Service {
     // ---- cleanup ----
 
     private void clearAll() {
+        main.removeCallbacks(meter);
         closePanel();
         if (bubble != null) wm.removeView(bubble);
         bubble = null;

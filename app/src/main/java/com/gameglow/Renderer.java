@@ -42,6 +42,8 @@ final class Renderer {
     private Surface input;
     private int direct, camera;
     private boolean drawPending;
+    /** New frames received from the captured app; read by the FPS meter. */
+    volatile int frames;
     private int outW, outH, inW = 1, inH = 1;
     private final float[] matrix = new float[16];
     private FloatBuffer quad;
@@ -132,6 +134,7 @@ final class Renderer {
             texture.updateTexImage();
             texture.getTransformMatrix(matrix);
             hasFrame = true;
+            frames++;
             // draw only the newest frame when several arrived while we were busy
             if (!drawPending) {
                 drawPending = true;

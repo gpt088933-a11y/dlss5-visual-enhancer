@@ -97,6 +97,13 @@ tap(63, 510)
 tap(774, 1226)   # Ultra Perf (50% output)
 tap(360, 836)
 shot("4b-ultra-perf")
+# keep the captured app moving while the meter counts
+moving = subprocess.Popen(["adb", "shell", "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do "
+                           "input swipe 540 1800 540 700 600; input swipe 540 700 540 1800 600; done"])
+time.sleep(5)
+with open("shots/4c-fps-moving.png", "wb") as f:
+    f.write(adb("exec-out", "screencap", "-p"))
+moving.wait()
 shell("am force-stop com.gameglow")
 open_app()
 scroll(3)
