@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -35,6 +36,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 
 public class OverlayService extends Service {
     static final String EXTRA_CODE = "code", EXTRA_DATA = "data";
@@ -164,7 +169,7 @@ public class OverlayService extends Service {
             @Override
             public void onSurfaceTextureAvailable(SurfaceTexture out, int w, int h) {
                 if (projection == null) return;
-                renderer = new Renderer(new Surface(out), settings, w, h,
+                renderer = new Renderer(shader(), new Surface(out), settings, w, h,
                         input -> main.post(() -> attach(input)));
                 applyResolution();
             }
@@ -182,6 +187,17 @@ public class OverlayService extends Service {
         });
         effect = view;
         wm.addView(effect, fullScreen());
+    }
+
+    private String shader() {
+        try (InputStream in = getAssets().open("enhance.frag")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            return out.toString("UTF-8");
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void attach(Surface input) {
@@ -311,7 +327,10 @@ public class OverlayService extends Service {
             final int[] values = Settings.PRESETS[p];
             Button b = new Button(this);
             b.setText(Settings.PRESET_NAMES[p]);
-            b.setTextSize(10);
+            b.setTextSize(11);
+            b.setAllCaps(false);
+            b.setTextColor(Color.WHITE);
+            b.setBackgroundTintList(ColorStateList.valueOf(0xFF6C5CE7));
             b.setOnClickListener(v -> {
                 for (int i = 0; i < values.length; i++) {
                     settings.set(i, values[i]);
@@ -325,13 +344,16 @@ public class OverlayService extends Service {
 
         for (int i = 0; i < Settings.COUNT; i++) {
             // Sharpness, saturation, contrast and quality need screen capture.
-            if (lite && (i == Settings.SHARP || i == Settings.SATURATION
+            if (lite && (i == Settings.SHARP || i == Settings.CLARITY || i == Settings.GLOW
+                    || i == Settings.SATURATION
                     || i == Settings.CONTRAST || i == Settings.SCALE)) continue;
             final int index = i;
             TextView label = new TextView(this);
             label.setTextColor(Color.WHITE);
             label.setText(Settings.NAMES[i] + ": " + settings.v[i]);
             SeekBar bar = new SeekBar(this);
+            bar.setProgressTintList(ColorStateList.valueOf(0xFF00D4AA));
+            bar.setThumbTintList(ColorStateList.valueOf(0xFF00D4AA));
             bar.setMax(100);
             if (i == Settings.SCALE) bar.setMin(50);
             bar.setProgress(settings.v[i]);
@@ -375,7 +397,7 @@ public class OverlayService extends Service {
         box.addView(stop);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackground(rounded(0xE6202028, dp(14)));
+        scroll.setBackground(rounded(0xF0161622, dp(18)));
         scroll.addView(box);
         panel = scroll;
         Point size = screenSize();

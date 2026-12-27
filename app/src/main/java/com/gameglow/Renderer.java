@@ -32,40 +32,7 @@ final class Renderer {
             + "  gl_Position = vec4(aPos, 0.0, 1.0);\n"
             + "}\n";
 
-    private static final String FRAGMENT =
-            "#extension GL_OES_EGL_image_external : require\n"
-            + "precision highp float;\n"
-            + "uniform samplerExternalOES uImage;\n"
-            + "uniform vec2 uStep;\n"
-            + "uniform float uSharp, uSat, uCon, uBright, uWarm, uVig, uScan, uCompare;\n"
-            + "varying vec2 vUv;\n"
-            + "varying float vX;\n"
-            + "void main() {\n"
-            + "  vec3 c = texture2D(uImage, vUv).rgb;\n"
-            + "  if (uCompare > 0.5 && vX < 0.5) {\n"
-            + "    gl_FragColor = vec4(vX > 0.498 ? vec3(1.0) : c, 1.0);\n"
-            + "    return;\n"
-            + "  }\n"
-            // contrast-adaptive sharpening: less on edges that are already strong
-            + "  vec3 n = texture2D(uImage, vUv + vec2(0.0, uStep.y)).rgb;\n"
-            + "  vec3 s = texture2D(uImage, vUv - vec2(0.0, uStep.y)).rgb;\n"
-            + "  vec3 e = texture2D(uImage, vUv + vec2(uStep.x, 0.0)).rgb;\n"
-            + "  vec3 w = texture2D(uImage, vUv - vec2(uStep.x, 0.0)).rgb;\n"
-            + "  vec3 lo = min(c, min(min(n, s), min(e, w)));\n"
-            + "  vec3 hi = max(c, max(max(n, s), max(e, w)));\n"
-            + "  vec3 amount = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, vec3(0.001)), 0.0, 1.0));\n"
-            + "  vec3 k = -amount * uSharp * 0.2;\n"
-            + "  c = clamp((c + k * (n + s + e + w)) / (1.0 + 4.0 * k), 0.0, 1.0);\n"
-            + "  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
-            + "  c = mix(vec3(luma), c, uSat);\n"
-            + "  c = (c - 0.5) * uCon + 0.5 + uBright;\n"
-            + "  c *= vec3(1.0 + uWarm, 1.0, 1.0 - uWarm);\n"
-            + "  vec2 d = vec2(vX, vUv.y) - 0.5;\n"
-            + "  c *= 1.0 - uVig * smoothstep(0.25, 0.75, length(d));\n"
-            + "  c *= 1.0 - uScan * step(2.0, mod(gl_FragCoord.y, 4.0));\n"
-            + "  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
-            + "}\n";
-
+    private final String fragment;
     private final HandlerThread thread = new HandlerThread("gameglow-gl");
     private final Handler gl;
     private final Settings settings;
@@ -80,7 +47,8 @@ final class Renderer {
     private final float[] matrix = new float[16];
     private FloatBuffer quad;
 
-    Renderer(Surface out, Settings s, int w, int h, Consumer<Surface> ready) {
+    Renderer(String shader, Surface out, Settings s, int w, int h, Consumer<Surface> ready) {
+        fragment = shader;
         output = out;
         settings = s;
         outW = w;
@@ -147,7 +115,7 @@ final class Renderer {
 
         program = GLES20.glCreateProgram();
         GLES20.glAttachShader(program, compile(GLES20.GL_VERTEX_SHADER, VERTEX));
-        GLES20.glAttachShader(program, compile(GLES20.GL_FRAGMENT_SHADER, FRAGMENT));
+        GLES20.glAttachShader(program, compile(GLES20.GL_FRAGMENT_SHADER, fragment));
         GLES20.glBindAttribLocation(program, 0, "aPos");
         GLES20.glLinkProgram(program);
         int[] ok = new int[1];
@@ -194,6 +162,8 @@ final class Renderer {
         GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uStep"), 1f / inW, 1f / inH);
         int[] v = settings.v;
         uniform("uSharp", v[Settings.SHARP] / 100f);
+        uniform("uClarity", v[Settings.CLARITY] / 100f);
+        uniform("uGlow", v[Settings.GLOW] / 100f);
         uniform("uSat", v[Settings.SATURATION] / 50f);
         uniform("uCon", 0.5f + v[Settings.CONTRAST] / 100f);
         uniform("uBright", (v[Settings.BRIGHTNESS] - 50) / 250f);

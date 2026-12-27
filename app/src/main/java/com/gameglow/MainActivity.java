@@ -3,6 +3,7 @@ package com.gameglow;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
@@ -16,31 +17,36 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private static final int REQ_CAPTURE = 1;
+    private TextView status;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        int p = (int) (24 * getResources().getDisplayMetrics().density);
-        box.setPadding(p, p * 2, p, p);
+        box.setPadding(dp(20), dp(44), dp(20), dp(24));
 
-        text(box, "GameGlow", 28);
-        text(box, "1. Payagan ang floating window (Display over other apps).", 15);
-        button(box, "Allow floating window", () -> startActivity(new Intent(
+        text(box, "GameGlow", 34, 0xFFFFFFFF);
+        text(box, "Floating color at sharpness filter para sa mga laro", 14, 0xFFA0A0B8);
+        status = text(box, "", 14, 0xFF00D4AA);
+
+        LinearLayout first = card(box, "Permission", "Payagan ang floating window.");
+        button(first, "Allow floating window", () -> startActivity(new Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:" + getPackageName()))));
 
-        text(box, "2a. LITE: tint, vignette, scanlines. Android 8+, magaan sa phone.", 15);
-        button(box, "Start Lite mode", () -> {
+        LinearLayout lite = card(box, "Lite mode",
+                "Warmth, brightness, vignette, scanlines. Android 8+, magaan.");
+        button(lite, "Start Lite mode", () -> {
             if (!allowed()) return;
             startForegroundService(new Intent(this, OverlayService.class));
             moveTaskToBack(true);
         });
 
-        text(box, "2b. ENHANCE: sharpen at color (Android 14+). Sa lalabas na popup, piliin ang "
-                + "\"A single app\" tapos ang laro mo. HUWAG \"Entire screen\".", 15);
-        button(box, "Start Enhance mode", () -> {
+        LinearLayout enhance = card(box, "Enhance mode",
+                "Sharpen, clarity, glow at kulay. Android 14+. Piliin ang \"A single app\" "
+                        + "tapos ang laro mo. HUWAG \"Entire screen\".");
+        button(enhance, "Start Enhance mode", () -> {
             if (!allowed()) return;
             if (Build.VERSION.SDK_INT < 34) {
                 toast("Kailangan ng Android 14 pataas. Gamitin ang Lite mode.");
@@ -50,9 +56,11 @@ public class MainActivity extends Activity {
             startActivityForResult(m.createScreenCaptureIntent(), REQ_CAPTURE);
         });
 
-        button(box, "Stop", () -> stopService(new Intent(this, OverlayService.class)));
+        button(box, "Stop GameGlow",
+                () -> stopService(new Intent(this, OverlayService.class)));
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(0xFF0E0E16);
         scroll.addView(box);
         setContentView(scroll);
 
@@ -81,18 +89,56 @@ public class MainActivity extends Activity {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show();
     }
 
-    private void text(LinearLayout box, String s, int size) {
+    @Override
+    protected void onResume() {
+        super.onResume();
+        status.setText(Settings.canDrawOverlays(this)
+                ? "\u25CF Floating window: allowed" : "\u25CB Floating window: hindi pa allowed");
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
+    }
+
+    private static GradientDrawable rounded(int color, float radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        return d;
+    }
+
+    private TextView text(LinearLayout box, String s, int size, int color) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(size);
-        t.setPadding(0, 24, 0, 8);
+        t.setTextColor(color);
+        t.setPadding(0, dp(4), 0, dp(4));
         box.addView(t);
+        return t;
+    }
+
+    private LinearLayout card(LinearLayout box, String title, String body) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(rounded(0xFF1A1A27, dp(18)));
+        c.setPadding(dp(16), dp(12), dp(16), dp(14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(14);
+        box.addView(c, lp);
+        text(c, title, 19, 0xFFFFFFFF);
+        text(c, body, 13, 0xFFA0A0B8);
+        return c;
     }
 
     private void button(LinearLayout box, String s, Runnable action) {
         Button b = new Button(this);
         b.setText(s);
+        b.setAllCaps(false);
+        b.setTextColor(0xFFFFFFFF);
+        b.setBackground(rounded(0xFF6C5CE7, dp(14)));
         b.setOnClickListener(v -> action.run());
-        box.addView(b);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
+        lp.topMargin = dp(10);
+        box.addView(b, lp);
     }
 }
